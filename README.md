@@ -1,18 +1,21 @@
-hello
-Overview: This is an exploration hypothesis for better context management for coding agents
-          The main idea is to reduce the amt of unnecessary information occupying a models context windows,
-          while retaining the detains needed for its current task. The main idea arose from smaller local models
-          hitting a wall at the size of the context window. But even for a smaller context window the information 
-          stored in the window is mostly not usefull.
-          So the major theoretical idea is to find a layered approach to storing and condensing and managing context for a coding based agent
+# contextCompiler
 
+## Overview
 
-Problem Statement:Coding agents operate over increasingly long interaction sequences and through these they accumulate a lot of source code
-                  tool outputs, executing traces,debugging history and chat interactions itself.
-                  As these interactions progress as they do during a coding session, the window becomes a mixture of information with varying degree of relevance
-                  redundancy and temporal significance. Previously usefull information often remains in the active context long after its relevance has diminished,
-                  while critical project constraints that were defined during the start of the project are forgotten 
-                  Now the most simple solution is to throw more resources at the problem and make the window larger but this dosent really address the issue at hand,
-                  and it skips what the solution intends to solve it for "local models" . So the problem is to get good utilisation out of ur context window no matter how big or small
+This is an exploration of a hypothesis around better context management for coding agents.
 
+The main idea is to reduce the amount of unnecessary information occupying a model's context window while retaining the details needed for its current task.
 
+This idea initially came from observing smaller local models hitting the limits of their context windows rather quickly. However, the problem isn't exclusive to smaller models. Even with larger context windows, a significant amount of the information stored is often redundant or no longer useful.
+
+The theoretical approach is to explore a layered system for storing, condensing and managing context throughout a coding session.
+
+## Problem Statement
+
+Coding agents operate over increasingly long interaction sequences. Throughout these interactions, they accumulate source code, tool outputs, execution traces, debugging history and conversational context.
+
+As a coding session progresses, the context window becomes a mixture of information with varying degrees of relevance, redundancy and temporal significance. Previously useful information often remains in the active context long after its relevance has diminished, while critical project constraints and decisions established earlier in the session can get buried or eventually lost.
+
+The most straightforward solution is to throw more resources at the problem by increasing the available context window. However, this doesn't really address the underlying issue, and it also overlooks one of the primary motivations behind this project: making better use of the limited context windows available to local models.
+
+The problem, therefore, is to achieve better utilisation of the available context window, regardless of its size.
