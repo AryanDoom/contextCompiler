@@ -5,6 +5,10 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod store;
+
+pub use store::{InMemoryStore, Store, StoreError};
+
 /// A stable identifier used to connect events, context items, and sources.
 pub type Id = String;
 
