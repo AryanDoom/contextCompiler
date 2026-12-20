@@ -5,8 +5,10 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod compile;
 pub mod store;
 
+pub use compile::{compile_context, CharTokenEstimator, CompileError, TokenCounter};
 pub use store::{InMemoryStore, Store, StoreError};
 
 /// A stable identifier used to connect events, context items, and sources.
