@@ -1,48 +1,60 @@
 # contextCompiler
 
-> Can a coding agent do more with the context it already has?
+## Can a coding agent do more with the context it already has?
 
-contextCompiler is a research project exploring a practical context-management layer for coding agents. It sits between an agent and its language model, organizing the information available during a coding session and assembling a task-focused model input within a token budget.
+I've been thinking about how coding agents use all the information they collect while working. They read code, run commands, see errors, make decisions, and talk with us. After a while, all of that can end up in the model's context at once.
 
-The project is currently in its research and design phase. This README describes the hypothesis, a proposed architecture, an incremental implementation plan, and how the idea could be evaluated. It does not claim that context compilation is already implemented or proven to improve agent performance.
+Some of it is still important. Some of it was only useful for an earlier task. And some of it is repeated or no longer true. So the question behind contextCompiler is: can we organize that information better before it reaches the model?
+
+contextCompiler is an exploration of that idea. It would sit between a coding agent and its language model, and help build a useful context for each task while staying within the model's token budget.
+
+This project is still at the research and design stage. The ideas here are a proposed direction, not a claim that the system is already built or that it has been proven to improve coding agents.
 
 ## The problem
 
-Coding agents accumulate user requests, assistant messages, tool calls, command output, code references, errors, and decisions. As a session grows, the active prompt can contain material that is repeated, obsolete, or unrelated to the next task. At the same time, important constraints and implementation facts can be pushed out of view.
+Coding agents work through long sequences of messages and actions. They collect user requests, assistant replies, tool calls, command output, code references, errors, and decisions.
 
-Simply increasing the context window does not solve the information-selection problem. Larger prompts can still contain noise, and smaller local models may have especially tight limits. The practical question is how to select and represent useful information without losing facts needed for correct work.
+As the session gets longer, the context can become a mix of useful and not-so-useful information. Old details might stay around after they stop mattering. At the same time, an important constraint from earlier in the project can get buried or forgotten.
 
-## The hypothesis
+One answer might be to give models a larger context window. But a larger window can still fill up with information that doesn't help with the current task. Smaller local models also have tighter limits to begin with.
 
-A context compiler can maintain a structured view of a coding session and build a relevant prompt for each new task. It should preserve the original record, distinguish exact facts from safely summarizable material, track relationships between facts, and make its selections inspectable.
+So I'm interested in whether we can make better use of the context space that is already available, instead of only trying to make that space bigger.
 
-This is ongoing context management, not just summarizing a conversation once. New events may update existing facts, supersede earlier state, or change which information is useful for the current task.
+## The idea
 
-The goal is not token reduction by itself. A useful system should reduce irrelevant context while maintaining or improving task completion, coding correctness, and retention of important project information.
+The proposed system would keep a structured view of what has happened during a coding session. When the agent needs to do something, contextCompiler would use the task to decide what should go into the next model input.
 
-## Context layers
+It would need to recognize different kinds of information, notice when something is repeated or outdated, and keep track of how facts relate to each other. It could condense some information when that is safe. But exact things like code, identifiers, interfaces, and user constraints need more care. A summary shouldn't quietly change what they mean.
 
-The initial model has three layers. They describe responsibility and expected use, not fixed token quotas.
+This wouldn't just be a one-time summary of the conversation. New events could change what we know, replace an earlier fact, or make something from the past relevant again.
 
-| Layer | Responsibility | Examples |
+The goal isn't just to use fewer tokens. The goal is to remove context that isn't helping while still keeping the information needed to do the task correctly. Ideally, that means maintaining or improving task completion, coding correctness, and the agent's ability to remember important project information.
+
+## The three context layers
+
+The first idea uses three layers. I think of them as different responsibilities, rather than three boxes with fixed token sizes.
+
+| Layer | What it is for | Examples |
 | --- | --- | --- |
-| **L1 — Immediate working context** | Information needed for the current task or next inference. | Current request, relevant files and symbols, active errors, immediate plan, recent tool results. |
-| **L2 — Active project context** | Project facts likely to matter across tasks. | Architectural decisions, build and test commands, constraints, interfaces, conventions, dependency choices. |
-| **L3 — Retained context** | Historical or currently low-relevance information that may become useful again. | Resolved incidents, older decisions, completed work, prior debugging traces. |
+| **L1 — Immediate working context** | Things needed for the current task or next response. | The current request, relevant files and symbols, active errors, immediate plan, recent tool results. |
+| **L2 — Active project context** | Project information that is likely to matter across tasks. | Architecture decisions, build and test commands, constraints, interfaces, conventions, dependency choices. |
+| **L3 — Retained context** | Information that isn't needed right now, but might matter again later. | Resolved issues, older decisions, completed work, previous debugging details. |
 
-An item can move between layers as relevance changes. Layer changes must not erase the original event. The compiler should retrieve retained information when a new task makes it relevant again.
+An item could move between these layers as the task changes. For example, a past debugging note might not matter for a new feature, but become useful again if the same error returns.
 
-## Design principles
+Moving an item shouldn't mean deleting the original event it came from. The original record should remain available, and the compiler should be able to bring older information back when it becomes relevant.
 
-- **Preserve provenance.** Derived facts should point back to the event, file, or tool result they came from.
-- **Protect exact information.** Code, identifiers, command output used as evidence, interfaces, and user constraints should not be silently rewritten as approximate summaries.
-- **Make changes explicit.** Represent corrections and superseded facts as updates with links to their sources, rather than silently mutating history.
-- **Compile for a task.** Relevance depends on the current request, its dependencies, and the available budget.
-- **Keep the core replaceable.** Storage, token counting, model calls, and agent integrations should sit behind interfaces where practical.
-- **Prefer deterministic behavior first.** Begin with transparent rules and scoring that can be inspected and tested. Add model-assisted extraction only when experiments justify its cost and failure modes.
-- **Treat data as potentially sensitive.** Keep model integration optional, avoid sending project data to external services by default, and document what a chosen adapter transmits.
+## Things the design should care about
 
-## Proposed architecture
+- **Where information came from.** A fact or summary should link back to the message, file, or tool result that supports it.
+- **Keeping exact details exact.** Code, identifiers, interfaces, user constraints, and output used as evidence shouldn't be silently rewritten into an approximate summary.
+- **Showing when something changed.** If a new fact replaces an old one, that relationship should be recorded. The history shouldn't quietly change underneath us.
+- **Relevance to the current task.** What matters depends on what the agent is being asked to do, what that task depends on, and how much room the model has.
+- **Replaceable parts.** The main compiler should be able to work without being tied to one database, tokenizer, model provider, or coding agent.
+- **A simple starting point.** It makes sense to begin with rules we can inspect and understand. Model-assisted extraction or summarization can come later if experiments show that it helps.
+- **Care with project data.** Model integration should be optional. Project data shouldn't be sent to an outside service by default, and an adapter should explain what it sends.
+
+## How it could work
 
 ```text
 Agent events
@@ -68,94 +80,118 @@ Task + token budget ───────► Context compiler
 
 ### 1. Ingestion
 
-Accept normalized events such as user messages, assistant messages, tool calls, tool results, file references, and task boundaries. Assign stable IDs and timestamps. Preserve raw content where configured, and record metadata such as source, session, and event type.
+The system needs a way to receive events from an agent: user and assistant messages, tool calls, tool results, file references, and task boundaries. Each event should have a stable ID and a timestamp. It should also keep useful details like where the event came from, which session it belongs to, and what kind of event it is.
 
-### 2. Extraction and context updates
+Raw content could be kept depending on the storage settings. The main thing is that later information can point back to the event it came from.
 
-Turn events into candidate context items: project constraints, decisions, facts, code references, errors, and task state. Each item should record its source IDs, confidence or extraction method, exactness requirement, dependencies, and current layer. Track supersession and contradiction explicitly. Start with hand-authored rules and APIs; optional extraction models can be added later.
+### 2. Finding and updating information
+
+Events could be used to make context items such as project rules, decisions, facts, code references, errors, or current task state.
+
+Each item should say where it came from, how it was found, whether it needs to stay exact, what other information it depends on, and which layer it is in. If two facts disagree, or a newer one replaces an older one, that should be recorded too.
+
+At first, this could use simple rules and let a caller add structured items directly. An extraction model could be optional later. That way, the first version doesn't need to rely on an LLM just to manage context.
 
 ### 3. Storage
 
-Keep the event history append-only and store derived context separately. SQLite is a practical first persistent backend for a single-user prototype: it is local, easy to inspect, and avoids introducing a server. Keep storage behind a Rust trait so an in-memory backend can support tests and other stores can be explored later. A future implementation should consider migrations, transaction boundaries, backups, and retention controls.
+The original event history should be append-only. Extracted context can live separately, because it may be updated or reorganized as the project changes.
 
-### 4. Compilation
+SQLite seems like a reasonable first persistent store for a single-user prototype. It is local, easy to inspect, and doesn't need a separate server. The compiler should talk to a storage interface, so an in-memory store can be used first and another database could be tried later.
 
-Given a task and a token budget, select candidate items, resolve known supersession, include required dependencies, and order the result for the model. Exact items should be included verbatim or omitted with a clear reason; they must not be shortened silently. Summaries should retain source links. Return both the prompt-ready content and a manifest explaining what was included, omitted, or summarized and why.
+If persistent storage is added, the project will also need to think about schema changes, transactions, backups, and how long information should be kept.
+
+### 4. Compiling context
+
+When given a task and a token budget, the compiler would choose relevant items, account for known replacements, include information those items depend on, and arrange the result for the model.
+
+Exact information should either be included as it was recorded or left out with a clear reason. It shouldn't be shortened without saying so. If a summary is included, it should still point to its source.
+
+The result should include the prompt-ready context and a manifest. The manifest would show what was included, left out, or summarized, and why. This should make it easier to understand what the compiler gave the model when something goes wrong.
 
 ### 5. Model and agent integration
 
-The core library should not require a model provider. Define narrow interfaces for token counting and optional model-backed extraction or condensation. Integrations can translate agent events into the core event format and pass compiled context onward. Model-specific tokenizers and prompt framing belong in adapters because token counts and message formats vary by model.
+The main library shouldn't require one particular model provider. It could define small interfaces for token counting and optional model-based extraction or condensation.
+
+An agent adapter would turn the agent's events into the format contextCompiler understands, then pass the compiled context to the model. Tokenizers and prompt formats differ across models, so those details should live in adapters rather than in the main compiler.
 
 ## A practical Rust implementation path
 
-Build a small, measurable library before attempting a general-purpose agent integration.
+I think the first implementation should be a small library that we can measure, before trying to support every coding agent.
 
 ### First usable prototype
 
-1. Define serializable Rust types for `Event`, `ContextItem`, `SourceRef`, `Layer`, `Exactness`, `TaskQuery`, `TokenBudget`, and `CompilationResult`.
-2. Implement an in-memory event store and context store. Establish append-only event behavior and explicit links from derived items to source events.
-3. Add a deterministic extractor for a small set of item types. Let callers also insert structured items directly so the first prototype does not depend on an LLM.
-4. Implement layer assignment and promotion/demotion as explicit operations. Record why an item moved and retain its source.
-5. Implement a baseline compiler: task keyword and file/symbol matching, dependency expansion, priority ordering, exact-item handling, and budget checks.
-6. Return a compilation manifest with selected items, token estimates, source references, omissions, and reasons. Make the token counter injectable; use a conservative character-based estimator only for early experiments, not as a claim of model-accurate budgeting.
-7. Add SQLite persistence behind the same storage interface after the in-memory behavior is clear. Include schema migrations and a way to inspect or export stored records.
+1. Define Rust types for `Event`, `ContextItem`, `SourceRef`, `Layer`, `Exactness`, `TaskQuery`, `TokenBudget`, and `CompilationResult`. Make them serializable.
+2. Build an in-memory event store and context store. Events should be append-only, and every derived item should link to the event it came from.
+3. Add a deterministic extractor for a few kinds of information. Let callers add structured items directly too, so the prototype doesn't need an LLM.
+4. Add explicit layer assignment and promotion or demotion. Record why an item moved, and keep its source.
+5. Build a basic compiler that can match task terms and file or symbol names, include dependencies, order items by priority, handle exact items, and check the budget.
+6. Return a manifest with the selected items, token estimates, sources, omissions, and reasons. Let the token counter be replaced. A character-based estimate could be okay for early experiments, but shouldn't be presented as accurate for a particular model.
+7. Once the in-memory behavior makes sense, add SQLite behind the same storage interface. Include schema migrations and a way to inspect or export stored records.
 
-### Suggested module boundaries
+### Possible module layout
 
 ```text
 src/
   lib.rs
-  event.rs          # normalized input events and source references
+  event.rs          # events and source references
   item.rs           # context items, layers, exactness, dependencies
-  store.rs          # storage traits and in-memory implementation
-  compile.rs        # selection, ordering, budget enforcement, manifest
+  store.rs          # storage interfaces and in-memory implementation
+  compile.rs        # selection, ordering, budget checks, manifest
   extract.rs        # deterministic extraction and update rules
   token.rs          # token counter interface and simple estimator
   sqlite/           # optional persistent backend
 ```
 
-These are starting boundaries, not a required final layout. Keep the central data model and compiler independent of SQLite and model SDKs. Prefer a small dependency set until a concrete need appears. Do not introduce embeddings, a vector database, or an external LLM service into the first prototype.
+This is only a starting point for organizing the code. The main data model and compiler should stay independent from SQLite and model SDKs. It also makes sense to keep dependencies limited until there's a clear reason to add one.
 
-### What the first prototype should not assume
+For the first version, I don't think embeddings, a vector database, or an external LLM service should be added just because they are common options. They can be considered if experiments show that the simpler approach is not enough.
 
-- A summary is always safer or cheaper than its source.
-- Recency alone is a reliable measure of relevance.
-- A single similarity score can determine whether a fact is safe to omit.
-- Every model uses the same tokenization or prompt overhead.
-- An extraction model can reliably distinguish a current fact from a historical one without provenance and update rules.
+### Things the first version shouldn't assume
 
-## Evaluation plan
+- A summary is always safer or cheaper than the original information.
+- Newer information is always more relevant.
+- One similarity score is enough to decide whether something can be left out.
+- Every model counts tokens or formats prompts in the same way.
+- An extraction model can always tell whether something is current or historical without source links and update rules.
 
-Compare a coding agent using unmodified history with the same agent using compiled context. Use the same model, repository, tasks, tools, and token budget where possible. Include tasks that require earlier project constraints, exact code details, recent debugging state, and recovery of older decisions.
+## How to evaluate the idea
 
-Measure at least:
+The useful comparison would be an agent using its regular conversation history against the same agent using compiled context. Keep the model, repository, tasks, tools, and token budget the same where possible.
 
-- Task completion and correctness, using task-specific acceptance criteria.
-- Relevant information retained and required information omitted.
-- Prompt tokens used, measured with the target model's tokenizer when available.
-- Compilation latency and any model or storage overhead.
-- Unsupported or stale facts introduced by extraction or summarization.
-- Reproducibility of the compiled result and usefulness of its manifest for debugging.
+The tasks should test different kinds of memory. Some should depend on an earlier project constraint, some on exact code details, some on recent debugging, and some on an older decision that needs to be found again.
 
-Report failures as well as wins. Token savings alone are not evidence of a better system. A useful early baseline is a simple recent-history truncation policy, alongside the unmodified-history condition, so added complexity can be compared with straightforward alternatives.
+Things to measure could include:
 
-## Research questions
+- Whether the task was completed correctly, using acceptance criteria for each task.
+- Whether useful information was kept and required information was missed.
+- How many prompt tokens were used, measured with the target model's tokenizer when possible.
+- How long compilation takes and what extra model or storage work it requires.
+- Whether extraction or summarization adds unsupported or outdated facts.
+- Whether the compiled result can be reproduced, and whether its manifest helps explain failures.
 
-- How does information utility change with a particular coding task?
-- Which facts should be exact, and how can exactness be represented and enforced?
-- How should dependencies and contradictions affect selection?
-- When should an item be promoted or demoted between layers?
-- Which updates can be handled incrementally without rescanning the whole session?
-- How much compiler overhead is acceptable for different model sizes and tasks?
-- Can a transparent deterministic baseline provide enough value before model-assisted extraction is introduced?
+We should report failures as well as improvements. Saving tokens by itself doesn't prove the system is better. A simple recent-history cutoff could also be tested as a baseline, alongside the original history, to see if the more involved approach is actually helping.
+
+## Questions I still have
+
+- How does the usefulness of a piece of information change with the task?
+- Which facts need to stay exact, and how do we enforce that?
+- How should dependencies and disagreements between facts affect what gets selected?
+- When should information move between L1, L2, and L3?
+- Which updates can happen incrementally without reprocessing the whole session?
+- How much extra time and computation is acceptable for different models and tasks?
+- Can a transparent, deterministic version help enough before adding model-assisted extraction?
 
 ## Current status
 
-This repository is at the research and conceptualization stage. The immediate work is to refine the problem, review related research, define the data model and establish evaluation criteria. A Rust implementation should begin with the small deterministic prototype described above, then expand only when experiments show which parts help.
+contextCompiler is currently at the research and conceptualization stage. The immediate work is to understand the problem, review related research, settle on a first data model, and decide how the idea should be measured.
+
+After that, the implementation could start with the small deterministic Rust prototype described above. Then it can grow based on what the experiments show is useful.
 
 ## Contributing
 
-Early contributions should help make the hypothesis testable: clarify terminology, identify relevant prior work, propose measurable tasks, or improve the architecture and failure analysis. Implementation proposals should explain what behavior they enable and how that behavior could be evaluated.
+At this stage, useful contributions could help make the idea easier to test: clarifying terms, finding related research, suggesting measurable tasks, or improving the architecture and its failure analysis.
+
+Implementation proposals should explain what behavior they add and how we could tell whether it helps.
 
 ## License
 
