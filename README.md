@@ -114,19 +114,44 @@ The main library shouldn't require one particular model provider. It could defin
 
 An agent adapter would turn the agent's events into the format contextCompiler understands, then pass the compiled context to the model. Tokenizers and prompt formats differ across models, so those details should live in adapters rather than in the main compiler.
 
-## A practical Rust implementation path
+## Implementation plan
 
-I think the first implementation should be a small library that we can measure, before trying to support every coding agent.
+I'm thinking of writing the context manager in Rust and then trying it with a small local model. That seems like a useful first experiment because local models make the context limit a real constraint, and it lets us see whether compiled context actually helps with coding tasks.
 
-### First usable prototype
+The order matters here. First we need a compiler whose choices we can understand. Then we can connect it to a local model and compare normal history with compiled context. The model should help us test the idea, but the first compiler shouldn't depend on another model to decide what information to keep.
 
-1. Define Rust types for `Event`, `ContextItem`, `SourceRef`, `Layer`, `Exactness`, `TaskQuery`, `TokenBudget`, and `CompilationResult`. Make them serializable.
-2. Build an in-memory event store and context store. Events should be append-only, and every derived item should link to the event it came from.
-3. Add a deterministic extractor for a few kinds of information. Let callers add structured items directly too, so the prototype doesn't need an LLM.
-4. Add explicit layer assignment and promotion or demotion. Record why an item moved, and keep its source.
-5. Build a basic compiler that can match task terms and file or symbol names, include dependencies, order items by priority, handle exact items, and check the budget.
-6. Return a manifest with the selected items, token estimates, sources, omissions, and reasons. Let the token counter be replaced. A character-based estimate could be okay for early experiments, but shouldn't be presented as accurate for a particular model.
-7. Once the in-memory behavior makes sense, add SQLite behind the same storage interface. Include schema migrations and a way to inspect or export stored records.
+### Phase 1: Build the Rust core
+
+Start with a Rust library and an in-memory store. Define serializable types for `Event`, `ContextItem`, `SourceRef`, `Layer`, `Exactness`, `TaskQuery`, `TokenBudget`, and `CompilationResult`.
+
+Events should be append-only, and each derived context item should link to its source event. Add a few deterministic ways to create items, plus an API for inserting structured items directly. Make layer changes explicit and record why an item moved.
+
+The compiler can start with straightforward rules: match the task against item text and file or symbol names, include required dependencies, prioritize items, protect exact content, and check the token budget. It should return a manifest showing what it selected, what it left out, and why.
+
+### Phase 2: Try it with a small local model
+
+Pick one small local model that can handle a simple coding task and run it with a fixed setup. The first test doesn't need a full coding-agent integration. Give it a small repository, a task, and a set of events, then compare two inputs:
+
+1. A baseline made from recent conversation history.
+2. Context compiled by the Rust library for the same task and budget.
+
+Use a few tasks that need different kinds of information: a current error, a project instruction from earlier in the session, an exact code detail, and an older decision that only becomes relevant later. Keep the model and task the same for both inputs so the comparison means something.
+
+For an early experiment, a rough token estimate may be enough to explore the flow. But it shouldn't be treated as the model's actual token count. Once we know the model and its prompt format, use its tokenizer or runtime token counting if available. Leave room for system prompts and formatting overhead too.
+
+### Phase 3: Measure what changed
+
+Check whether the model completes each task correctly, whether it misses information that was available, how many tokens each input uses, and how long compilation takes. Also look for cases where a summary changes a fact or the compiler leaves out something the model needed.
+
+The first results might show that simple rules are enough for some information and not enough for other information. That's useful. It gives us a reason to improve a specific part instead of adding complexity everywhere.
+
+### Phase 4: Add persistence and improve the compiler
+
+After the basic experiment works, add SQLite behind the same storage interface so events and context can survive across runs. Include schema migrations and a way to inspect or export stored records.
+
+Then improve selection and extraction based on the results. Only after the deterministic version gives us a baseline should we try optional model-assisted extraction or condensation. If those are added, keep them behind interfaces so the Rust core can still run without a model service.
+
+This is an initial plan, not a fixed roadmap. If the local-model experiment shows the compiler isn't helping, the next step should be to understand why before making it bigger.
 
 ### Possible module layout
 
@@ -142,7 +167,7 @@ src/
   sqlite/           # optional persistent backend
 ```
 
-This is only a starting point for organizing the code. The main data model and compiler should stay independent from SQLite and model SDKs. It also makes sense to keep dependencies limited until there's a clear reason to add one.
+This is only a starting point for organizing the code. The main data model and compiler should stay independent from SQLite and model SDKs. The local model connection can be a small experiment program or adapter outside the core library. It also makes sense to keep dependencies limited until there's a clear reason to add one.
 
 For the first version, I don't think embeddings, a vector database, or an external LLM service should be added just because they are common options. They can be considered if experiments show that the simpler approach is not enough.
 
