@@ -161,7 +161,24 @@ cargo run --features local-http --bin context-experiment -- examples/experiment_
 
 The command takes a case file, endpoint, model name, context budget, and optionally the number of recent events for the baseline. It prints a JSON report with both outputs, token estimates, elapsed times, and simple expected-phrase checks. Those phrase checks are only a smoke-test measure; real coding evaluation should use task-specific acceptance criteria.
 
-SQLite support is optional and enabled with the `sqlite` feature. The compiler and in-memory store remain usable without it.
+SQLite support is optional for the library and enabled with the `sqlite` feature. The OpenCode JSON adapter requires it so it can retain project context between sessions.
+
+### OpenCode plugin
+
+There is now a first OpenCode adapter in `.opencode/plugins/context-compiler.js`, written for the OpenCode `1.18.x` plugin API installed on the development machine. It uses `experimental.chat.messages.transform`, which runs before messages are sent to the model. The hook calls the Rust compiler and keeps the selected messages for that request. It changes the outgoing request only; it does not rewrite the saved session transcript.
+
+To try it from this repository:
+
+1. Build the JSON adapter and SQLite support with `cargo build --features sqlite --bin context-compiler`.
+2. Start OpenCode with this repository as the project. It should discover the local JavaScript plugin under `.opencode/plugins`.
+3. Optionally point the plugin at the built executable. In PowerShell, use `$env:CONTEXT_COMPILER_BIN = (Resolve-Path .\target\debug\context-compiler.exe).Path` before starting OpenCode. Without this setting, the plugin runs `cargo run --features sqlite --bin context-compiler` for each model request.
+4. Optionally set `CONTEXT_COMPILER_TOKEN_BUDGET` to change the approximate context budget. It defaults to `8192`.
+
+The compiler stores session events and context items in a project-local SQLite database at `.context-compiler/context.sqlite3`. It also extracts candidate facts from user statements that begin with explicit markers such as `project decision:`, `always`, `must`, `avoid`, or `use`. Extracted statements keep their source event ID and are available to later sessions in the same project. This is a rule-based first pass; it can miss facts or treat a directive as a lasting project rule.
+
+For each request, the compiler selects relevant older messages and stored facts using simple lexical overlap and layer priority. The plugin can combine those selected items into one earlier context message, while keeping the current user message and tool/non-text messages intact. This is extractive condensation: it reuses selected source text instead of inventing a semantic summary. Tool output is preserved for tool-call continuity, so long tool results can still take up a lot of context.
+
+The plugin currently handles the regular agent message path. It does not transform OpenCode's separate compaction requests.
 
 ### Possible module layout
 
@@ -172,9 +189,10 @@ src/
   item.rs           # context items, layers, exactness, dependencies
   store.rs          # storage interfaces and in-memory implementation
   compile.rs        # selection, ordering, budget checks, manifest
-  extract.rs        # deterministic extraction and update rules
   token.rs          # token counter interface and simple estimator
-  sqlite/           # optional persistent backend
+  sqlite.rs         # optional persistent backend
+  bin/
+    context_compiler.rs  # JSON adapter used by OpenCode
 ```
 
 This is only a starting point for organizing the code. The main data model and compiler should stay independent from SQLite and model SDKs. The local model connection can be a small experiment program or adapter outside the core library. It also makes sense to keep dependencies limited until there's a clear reason to add one.
@@ -218,9 +236,9 @@ We should report failures as well as improvements. Saving tokens by itself doesn
 
 ## Current status
 
-contextCompiler is currently at the research and conceptualization stage. The immediate work is to understand the problem, review related research, settle on a first data model, and decide how the idea should be measured.
+contextCompiler is still a research prototype, but it now has a Rust compiler, optional SQLite storage, and an OpenCode plugin for the installed OpenCode 1.18.x API. The plugin keeps a project-local event and context store, extracts a narrow set of candidate facts from user statements, selects relevant context with deterministic lexical matching, and condenses selected older text into an extractive context message.
 
-After that, the implementation could start with the small deterministic Rust prototype described above. Then it can grow based on what the experiments show is useful.
+The next work is to evaluate it against an unmodified OpenCode session, improve the extraction and selection rules based on failures, and handle large tool outputs without breaking tool-call continuity. It hasn't yet been shown to improve coding task success.
 
 ## Contributing
 

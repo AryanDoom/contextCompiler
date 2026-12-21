@@ -84,7 +84,7 @@ pub fn compile_context<C: TokenCounter>(
 
     let mut selected = HashSet::new();
     let mut omitted_reasons: HashMap<String, String> = HashMap::new();
-    let mut ordered = Vec::new();
+    let mut ordered: Vec<usize> = Vec::new();
 
     for (index, _) in ranked {
         let item = &items[index];

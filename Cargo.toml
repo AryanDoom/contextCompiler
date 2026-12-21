@@ -18,3 +18,8 @@ local-http = ["dep:ureq"]
 name = "context-experiment"
 path = "src/bin/context_experiment.rs"
 required-features = ["local-http"]
+
+[[bin]]
+name = "context-compiler"
+path = "src/bin/context_compiler.rs"
+required-features = ["sqlite"]
