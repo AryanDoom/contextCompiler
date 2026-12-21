@@ -1,0 +1,80 @@
+[
+  {
+    "id": "serialization-choice",
+    "task": {
+      "description": "Add serialization to the ContextItem data type and state which crate to use.",
+      "relevant_files": ["src/lib.rs"],
+      "relevant_symbols": ["ContextItem"]
+    },
+    "events": [
+      {
+        "id": "event-serialization-decision",
+        "session_id": "demo",
+        "timestamp_unix_ms": 1000,
+        "kind": "user_message",
+        "content": "Project decision: use Serde for Rust serialization and avoid adding a model service to the core library."
+      },
+      {
+        "id": "event-current-task",
+        "session_id": "demo",
+        "timestamp_unix_ms": 2000,
+        "kind": "user_message",
+        "content": "Add serialization to ContextItem and state which crate to use."
+      }
+    ],
+    "context_items": [
+      {
+        "id": "item-serialization-decision",
+        "content": "Use Serde for Rust serialization. Keep model services out of the core library.",
+        "sources": [
+          { "event_id": "event-serialization-decision", "location": null }
+        ],
+        "dependencies": [],
+        "layer": "active_project",
+        "exactness": "exact",
+        "priority": 5,
+        "extraction_method": "demo fixture"
+      }
+    ],
+    "expected_phrases": ["serde"]
+  },
+  {
+    "id": "history-invariant",
+    "task": {
+      "description": "Describe the storage invariant that should hold when events are recorded.",
+      "relevant_files": ["src/store.rs"],
+      "relevant_symbols": ["append_event"]
+    },
+    "events": [
+      {
+        "id": "event-storage-decision",
+        "session_id": "demo",
+        "timestamp_unix_ms": 3000,
+        "kind": "user_message",
+        "content": "Project decision: session events are append-only and original event history must be preserved."
+      },
+      {
+        "id": "event-current-storage-task",
+        "session_id": "demo",
+        "timestamp_unix_ms": 4000,
+        "kind": "user_message",
+        "content": "Describe the storage invariant for recording events."
+      }
+    ],
+    "context_items": [
+      {
+        "id": "item-storage-decision",
+        "content": "Session events are append-only; preserve the original event history.",
+        "sources": [
+          { "event_id": "event-storage-decision", "location": null }
+        ],
+        "dependencies": [],
+        "layer": "active_project",
+        "exactness": "exact",
+        "priority": 5,
+        "extraction_method": "demo fixture"
+      }
+    ],
+    "expected_phrases": ["append-only"]
+  }
+]

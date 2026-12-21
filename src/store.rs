@@ -19,16 +19,16 @@ pub trait Store {
     fn insert_context_item(&mut self, item: ContextItem) -> Result<(), StoreError>;
 
     /// Find one event by ID.
-    fn get_event(&self, id: &str) -> Option<&Event>;
+    fn get_event(&self, id: &str) -> Result<Option<Event>, StoreError>;
 
     /// Find one context item by ID.
-    fn get_context_item(&self, id: &str) -> Option<&ContextItem>;
+    fn get_context_item(&self, id: &str) -> Result<Option<ContextItem>, StoreError>;
 
     /// Return events in the order they were appended.
-    fn events(&self) -> Vec<&Event>;
+    fn events(&self) -> Result<Vec<Event>, StoreError>;
 
     /// Return context items in the order they were inserted.
-    fn context_items(&self) -> Vec<&ContextItem>;
+    fn context_items(&self) -> Result<Vec<ContextItem>, StoreError>;
 }
 
 /// Errors returned by storage operations.
@@ -36,6 +36,7 @@ pub trait Store {
 pub enum StoreError {
     DuplicateEventId(Id),
     DuplicateContextItemId(Id),
+    Backend(String),
 }
 
 impl fmt::Display for StoreError {
@@ -45,6 +46,7 @@ impl fmt::Display for StoreError {
             Self::DuplicateContextItemId(id) => {
                 write!(formatter, "context item ID already exists: {id}")
             }
+            Self::Backend(message) => write!(formatter, "storage error: {message}"),
         }
     }
 }
@@ -92,21 +94,25 @@ impl Store for InMemoryStore {
         Ok(())
     }
 
-    fn get_event(&self, id: &str) -> Option<&Event> {
-        self.event_indices.get(id).map(|&index| &self.events[index])
-    }
-
-    fn get_context_item(&self, id: &str) -> Option<&ContextItem> {
-        self.context_item_indices
+    fn get_event(&self, id: &str) -> Result<Option<Event>, StoreError> {
+        Ok(self
+            .event_indices
             .get(id)
-            .map(|&index| &self.context_items[index])
+            .map(|&index| self.events[index].clone()))
     }
 
-    fn events(&self) -> Vec<&Event> {
-        self.events.iter().collect()
+    fn get_context_item(&self, id: &str) -> Result<Option<ContextItem>, StoreError> {
+        Ok(self
+            .context_item_indices
+            .get(id)
+            .map(|&index| self.context_items[index].clone()))
     }
 
-    fn context_items(&self) -> Vec<&ContextItem> {
-        self.context_items.iter().collect()
+    fn events(&self) -> Result<Vec<Event>, StoreError> {
+        Ok(self.events.clone())
+    }
+
+    fn context_items(&self) -> Result<Vec<ContextItem>, StoreError> {
+        Ok(self.context_items.clone())
     }
 }

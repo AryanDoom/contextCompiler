@@ -6,9 +6,15 @@
 use serde::{Deserialize, Serialize};
 
 pub mod compile;
+pub mod evaluation;
+pub mod local_model;
+#[cfg(feature = "sqlite")]
+pub mod sqlite;
 pub mod store;
 
 pub use compile::{compile_context, CharTokenEstimator, CompileError, TokenCounter};
+#[cfg(feature = "sqlite")]
+pub use sqlite::SqliteStore;
 pub use store::{InMemoryStore, Store, StoreError};
 
 /// A stable identifier used to connect events, context items, and sources.

@@ -107,11 +107,6 @@ pub fn compile_context<C: TokenCounter>(
             .into_iter()
             .filter(|dependency_index| !selected.contains(&items[*dependency_index].id))
             .collect();
-        let additional_text = additional
-            .iter()
-            .map(|dependency_index| items[*dependency_index].content.as_str())
-            .collect::<Vec<_>>()
-            .join("\n\n");
         let mut combined_content = ordered
             .iter()
             .map(|selected_index| items[*selected_index].content.as_str())

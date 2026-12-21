@@ -153,6 +153,16 @@ Then improve selection and extraction based on the results. Only after the deter
 
 This is an initial plan, not a fixed roadmap. If the local-model experiment shows the compiler isn't helping, the next step should be to understand why before making it bigger.
 
+The current experiment uses a local server that exposes an OpenAI-compatible chat-completions API. For example, if a local model runtime is listening on port `1234`, the fixture can be run with:
+
+```text
+cargo run --features local-http --bin context-experiment -- examples/experiment_cases.json http://127.0.0.1:1234 local-model 1200 1
+```
+
+The command takes a case file, endpoint, model name, context budget, and optionally the number of recent events for the baseline. It prints a JSON report with both outputs, token estimates, elapsed times, and simple expected-phrase checks. Those phrase checks are only a smoke-test measure; real coding evaluation should use task-specific acceptance criteria.
+
+SQLite support is optional and enabled with the `sqlite` feature. The compiler and in-memory store remain usable without it.
+
 ### Possible module layout
 
 ```text
