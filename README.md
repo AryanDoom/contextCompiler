@@ -180,6 +180,27 @@ For each request, the compiler selects relevant older messages and stored facts 
 
 The plugin currently handles the regular agent message path. It does not transform OpenCode's separate compaction requests.
 
+## In simple words
+
+contextCompiler is a helper that looks at the conversation before OpenCode sends it to the model. It tries to keep the older parts that seem useful for the current task and squeeze them into one earlier context message. OpenCode still controls the coding tools, and the model still does the coding.
+
+### What happens during a request
+
+1. You send a message in OpenCode.
+2. Before OpenCode sends the conversation to the model, the plugin passes the messages to the Rust compiler.
+3. The compiler saves new messages and their source IDs in a SQLite file inside the project. It also looks for clear user statements that might be lasting project facts, like `Project decision: use Rust`, `always`, or `avoid`. The original statement stays in the event history so the extracted fact can be traced back to it.
+4. The compiler compares the current request with earlier messages and saved facts. It uses simple word matching and priorities to choose what looks relevant.
+5. The plugin puts selected older text into one context message, keeps your latest message, and keeps tool and non-text messages that OpenCode may need to continue tool use.
+6. OpenCode sends that request to the model. If the model asks to read or edit a file or run a command, OpenCode runs the tool and gives the result to the model. The plugin runs again before the next model request.
+
+The plugin changes only the request being sent to the model. It does not delete the original OpenCode conversation. On a later session in the same project, the compiler can read saved messages and extracted facts from the project SQLite file.
+
+### What it does and what it does not do yet
+
+Right now, the compiler does not write a new meaning-based summary. It gathers selected original text into a shorter context block. Its fact extraction is a small set of rules, so it can miss a useful fact or mistake a one-time instruction for a lasting preference. Its token count is an estimate based on characters, not the exact tokenizer for your model.
+
+Tool and non-text messages stay in the request for safety, so a very large tool result can still make the prompt large. The project database stores text and derived facts locally; it is not sent to another model by the compiler. OpenCode sends the final request to whichever model you configured there.
+
 ### Possible module layout
 
 ```text
