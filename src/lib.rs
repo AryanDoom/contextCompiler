@@ -107,7 +107,6 @@ pub struct TokenBudget {
 #[serde(rename_all = "snake_case", tag = "status")]
 pub enum ItemDisposition {
     Included,
-    Summarized { summary: String },
     Omitted { reason: String },
 }
 

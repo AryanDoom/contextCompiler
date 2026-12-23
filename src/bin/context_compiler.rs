@@ -30,13 +30,11 @@ struct IncomingMessage {
 
 #[derive(Debug, Serialize)]
 struct CompileResponse {
-    session_id: String,
     selected_message_ids: Vec<String>,
     context_text: String,
     estimated_context_tokens: usize,
     selected_count: usize,
     omitted_count: usize,
-    manifest: Vec<context_compiler::ManifestEntry>,
 }
 
 fn main() {
@@ -223,13 +221,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .filter(|entry| matches!(&entry.disposition, ItemDisposition::Omitted { .. }))
         .count();
     let response = CompileResponse {
-        session_id: request.session_id,
         selected_message_ids,
         context_text,
         estimated_context_tokens: compilation.estimated_tokens,
         selected_count,
         omitted_count,
-        manifest: compilation.manifest,
     };
 
     serde_json::to_writer(io::stdout().lock(), &response)?;
